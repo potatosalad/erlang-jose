@@ -375,8 +375,13 @@ verify(Key, {Modules, #{
 	JWS = #jose_jws{alg={ALGModule, ALG}} = from_binary({Modules, jose_jwa_base64url:decode(Protected)}),
 	Signature = jose_jwa_base64url:decode(EncodedSignature),
 	PlainText = jose_jwa_base64url:decode(Payload),
-	SigningInput = signing_input(PlainText, Protected, JWS),
-	{ALGModule:verify(Key, SigningInput, Signature, ALG), PlainText, JWS};
+	case critical_supported(JWS) of
+		true ->
+			SigningInput = signing_input(PlainText, Protected, JWS),
+			{ALGModule:verify(Key, SigningInput, Signature, ALG), PlainText, JWS};
+		false ->
+			{false, PlainText, JWS}
+	end;
 verify(Keys = [_ | _], {Modules, Signed=#{
 		<<"payload">> := _Payload,
 		<<"signatures">> := EncodedSignatures}})
@@ -412,8 +417,13 @@ verify_strict(Key, Allow, {Modules, #{
 					{false, PlainText, ProtectedMap};
 				true ->
 					JWS = #jose_jws{alg={ALGModule, ALG}} = from_map({Modules, ProtectedMap}),
-					SigningInput = signing_input(PlainText, Protected, JWS),
-					{ALGModule:verify(Key, SigningInput, Signature, ALG), PlainText, JWS}
+					case critical_supported(JWS) of
+						true ->
+							SigningInput = signing_input(PlainText, Protected, JWS),
+							{ALGModule:verify(Key, SigningInput, Signature, ALG), PlainText, JWS};
+						false ->
+							{false, PlainText, JWS}
+					end
 			end;
 		_ ->
 			{false, PlainText, ProtectedMap}
@@ -436,6 +446,11 @@ verify_strict(Key, Allow, {Modules, #{
 %%%-------------------------------------------------------------------
 %%% Internal functions
 %%%-------------------------------------------------------------------
+
+critical_supported(#jose_jws{b64=B64, fields=#{ <<"crit">> := [_ | _] = Critical }}) when is_boolean(B64) ->
+	lists:all(fun(Name) -> Name =:= <<"b64">> end, Critical);
+critical_supported(#jose_jws{fields=Fields}) ->
+	not maps:is_key(<<"crit">>, Fields).
 
 %% @private
 do_compact(#{

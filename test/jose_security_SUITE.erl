@@ -9,13 +9,13 @@
 -export([all/0, init_per_suite/1, end_per_suite/1]).
 -export([gcm_tag_lengths/1, gcm_public_forgery/1, ecdsa_lengths/1,
          zip_public_limit/1, zip_authentication_failures/1, rsa_public_rejection/1, shared_secret_types/1,
-         password_export_and_legacy_import/1, curve_providers/1]).
+         password_export_and_legacy_import/1, curve_providers/1, unsupported_critical/1]).
 
 %% Configuration mutations below must run serially and be restored.
 all() ->
     [gcm_tag_lengths, gcm_public_forgery, ecdsa_lengths, zip_public_limit, zip_authentication_failures,
      rsa_public_rejection, shared_secret_types, password_export_and_legacy_import,
-     curve_providers].
+     curve_providers, unsupported_critical].
 
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(jose),
@@ -306,3 +306,20 @@ rejects(Fun) ->
         erlang:demonitor(Ref, [flush]),
         ct:fail(rejection_timeout)
     end.
+
+unsupported_critical(_Config) ->
+    JWK = jose_jwk:from_oct(<<0:256>>),
+    Message = <<"signed payload">>,
+    Critical = #{<<"alg">> => <<"HS256">>, <<"crit">> => [<<"urn:example:ext">>], <<"urn:example:ext">> => true},
+    {_, Signed} = jose_jws:sign(JWK, Message, Critical),
+    {false, Message, _} = jose_jws:verify(JWK, Signed),
+    {false, Message, _} = jose_jws:verify_strict(JWK, [<<"HS256">>], Signed),
+    {_, Unencoded} = jose_jws:sign(JWK, Message, #{<<"alg">> => <<"HS256">>, <<"b64">> => false, <<"crit">> => [<<"b64">>]}),
+    {true, Message, _} = jose_jws:verify(JWK, Unencoded),
+    {_, Plain} = jose_jws:sign(JWK, Message, #{<<"alg">> => <<"HS256">>}),
+    {true, Message, _} = jose_jws:verify(JWK, Plain),
+    CEK = jose_jwk:from_oct(<<0:128>>),
+    Header = #{<<"alg">> => <<"dir">>, <<"enc">> => <<"A128GCM">>, <<"crit">> => [<<"urn:example:ext">>], <<"urn:example:ext">> => true},
+    {_, Encrypted} = jose_jwe:block_encrypt(CEK, Message, Header),
+    {error, _} = jose_jwe:block_decrypt(CEK, Encrypted),
+    ok.

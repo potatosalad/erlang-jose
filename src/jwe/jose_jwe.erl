@@ -194,7 +194,7 @@ block_decrypt(Key, {Modules, EncryptedMap=#{
 			IV = jose_jwa_base64url:decode(EncodedIV),
 			CipherText = jose_jwa_base64url:decode(EncodedCipherText),
 			CipherTag = jose_jwa_base64url:decode(EncodedCipherTag),
-			case key_decrypt(Key, EncryptedKey, JWE) of
+			case critical_key_decrypt(Key, EncryptedKey, JWE) of
 				error ->
 					{error, JWE};
 				CEK when is_binary(CEK) ->
@@ -209,7 +209,7 @@ block_decrypt(Key, {Modules, EncryptedMap=#{
 			IV = jose_jwa_base64url:decode(EncodedIV),
 			CipherText = jose_jwa_base64url:decode(EncodedCipherText),
 			CipherTag = jose_jwa_base64url:decode(EncodedCipherTag),
-			case key_decrypt(Key, EncryptedKey, JWE) of
+			case critical_key_decrypt(Key, EncryptedKey, JWE) of
 				error ->
 					{error, JWE};
 				CEK when is_binary(CEK) ->
@@ -363,6 +363,11 @@ uncompress(CipherText, Other) ->
 %%%-------------------------------------------------------------------
 %%% Internal functions
 %%%-------------------------------------------------------------------
+
+critical_key_decrypt(_Key, _EncryptedKey, #jose_jwe{fields=#{ <<"crit">> := _ }}) ->
+	error;
+critical_key_decrypt(Key, EncryptedKey, JWE) ->
+	key_decrypt(Key, EncryptedKey, JWE).
 
 %% @private
 record_to_map(JWE=#jose_jwe{alg={Module, ALG}}, Modules, Fields0) ->
